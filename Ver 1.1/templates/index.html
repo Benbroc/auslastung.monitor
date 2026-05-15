@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PC Monitor Dashboard</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #121212; color: #eee; text-align: center; margin: 0; padding: 20px; }
+        h1 { margin-bottom: 30px; color: #fff; }
+        .container { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; }
+        .card { 
+            background: #1e1e1e; padding: 25px; border-radius: 15px; width: 180px; 
+            cursor: pointer; border: 1px solid #333; transition: 0.3s;
+        }
+        .card:hover { border-color: #007bff; background: #252525; transform: translateY(-5px); }
+        .card span { display: block; margin-bottom: 10px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+        .value { font-size: 2.5em; font-weight: bold; color: #007bff; }
+        
+        #details { 
+            margin: 40px auto; background: #1e1e1e; max-width: 700px; 
+            padding: 20px; border-radius: 15px; display: none; border: 1px solid #333; text-align: left;
+        }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { padding: 12px; border-bottom: 1px solid #333; }
+        th { color: #555; font-size: 0.9em; }
+        .pid-cell { color: #666; font-family: monospace; }
+        .usage-cell { color: #007bff; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h1>System Monitor</h1>
+
+    <div class="container">
+        <div class="card" onclick="showDetails('cpu')">
+            <span>CPU</span>
+            <div id="cpu" class="value">--</div>
+        </div>
+        <div class="card" onclick="showDetails('memory')">
+            <span>RAM</span>
+            <div id="ram" class="value">--</div>
+        </div>
+        <div class="card" onclick="showDetails('disk')">
+            <span>Disk</span>
+            <div id="disk" class="value">--</div>
+        </div>
+    </div>
+
+    <div id="details">
+        <h2 id="detail-title">Top Prozesse</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>PID</th>
+                    <th>Name</th>
+                    <th id="header-val">Last</th>
+                </tr>
+            </thead>
+            <tbody id="proc-body"></tbody>
+        </table>
+    </div>
+
+    <script>
+        let currentType = null;
+
+        async function updateStats() {
+            try {
+                const response = await fetch('/stats');
+                const data = await response.json();
+                
+                document.getElementById('cpu').innerText = Math.round(data.cpu_usage) + "%";
+                document.getElementById('ram').innerText = Math.round(data.ram_usage) + "%";
+                document.getElementById('disk').innerText = Math.round(data.disk_usage) + "%";
+                
+                if (currentType) loadProcesses(currentType);
+            } catch (err) { console.error("Update fehlgeschlagen", err); }
+        }
+
+        function showDetails(type) {
+            currentType = type;
+            document.getElementById('details').style.display = 'block';
+            document.getElementById('detail-title').innerText = "Top Prozesse (" + type.toUpperCase() + ")";
+            document.getElementById('header-val').innerText = type === 'cpu' ? 'CPU %' : 'RAM %';
+            loadProcesses(type);
+        }
+
+        async function loadProcesses(type) {
+            try {
+                const response = await fetch('/processes/' + type);
+                const procs = await response.json();
+                const tbody = document.getElementById('proc-body');
+                tbody.innerHTML = '';
+
+                procs.forEach(p => {
+                    const val = type === 'cpu' ? p.cpu_percent : p.memory_percent;
+                    tbody.innerHTML += `
+                        <tr>
+                            <td class="pid-cell">${p.pid}</td>
+                            <td>${p.name}</td>
+                            <td class="usage-cell">${val}%</td>
+                        </tr>`;
+                });
+            } catch (err) { console.error("Prozess-Update fehlgeschlagen", err); }
+        }
+
+        // Alle 2 Sekunden aktualisieren
+        setInterval(updateStats, 2000);
+        updateStats(); // Erster Aufruf
+    </script>
+</body>
+</html>
